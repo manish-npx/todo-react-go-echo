@@ -1,12 +1,16 @@
 import { usersApi } from "@/api"
-import { PageContainer, Table, ErrorAlert } from "@/components"
+import { ErrorAlert, PageContainer, Table } from "@/components"
 import { QUERY_KEYS } from "@/constants/queryKeys"
 import { useQuery } from "@tanstack/react-query"
 
 export const UsersPage = (): React.ReactElement => {
   const usersQuery = useQuery({
     queryKey: QUERY_KEYS.users,
-    queryFn: ({ signal }) => usersApi.fetchUsers(signal),
+
+    queryFn: async ({ signal }) => {
+      const response = await usersApi.fetchUsers(signal)
+      return response.data // Return the array instead of the full object
+    }
   })
 
   const getErrorMessage = (error: unknown): string => {

@@ -27,3 +27,11 @@ export interface BlogPayload {
   author: string;
   category_id: number;
 }
+
+export interface CategoryResponse {
+  data: Category;
+}
+
+export interface BlogResponse {
+  data: Blog;
+}

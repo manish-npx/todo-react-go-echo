@@ -1,9 +1,9 @@
-import { useState, useCallback } from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { todosApi } from "@/api"
+import { Button, ErrorAlert, FormInput, PageContainer, StatusBadge, Table } from "@/components"
 import { QUERY_KEYS } from "@/constants/queryKeys"
-import { PageContainer, FormInput, Table, Button, ErrorAlert, StatusBadge } from "@/components"
 import type { Todo, TodoPayload } from "@/types/todo"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useCallback, useState } from "react"
 
 const initialForm: TodoPayload = { title: "", description: "", completed: false }
 
@@ -15,7 +15,10 @@ export const TodosPage = (): React.ReactElement => {
 
   const todosQuery = useQuery({
     queryKey: QUERY_KEYS.todos,
-    queryFn: ({ signal }) => todosApi.fetchTodos(signal),
+    queryFn: async ({ signal }) => {
+      const response = await todosApi.fetchTodos(signal)
+      return response.data // Return the array instead of the full object
+    }
   })
 
   const invalidateTodos = useCallback(

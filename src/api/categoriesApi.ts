@@ -1,5 +1,5 @@
-import { buildApiUrl } from "@/config/env"
-import type { Category, CategoryPayload } from "@/types/blog"
+import { buildApiUrl } from "@/config/env";
+import type { Category, CategoryPayload } from "@/types/blog";
 
 const API_ENDPOINTS = {
   CATEGORIES: "/categories",

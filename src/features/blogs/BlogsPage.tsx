@@ -1,9 +1,9 @@
-import { useState, useCallback, useMemo } from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { blogsApi, categoriesApi } from "@/api"
+import { Button, ErrorAlert, FormInput, PageContainer, Table } from "@/components"
 import { QUERY_KEYS } from "@/constants/queryKeys"
-import { PageContainer, FormInput, Table, Button, ErrorAlert } from "@/components"
 import type { Blog, BlogPayload, Category } from "@/types/blog"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useState } from "react"
 
 type BlogForm = {
   title: string
@@ -11,6 +11,7 @@ type BlogForm = {
   author: string
   category_id: string
 }
+type CategoriesResponse = { data: Category[] }
 
 const initialForm: BlogForm = { title: "", content: "", author: "", category_id: "" }
 
@@ -22,23 +23,24 @@ export const BlogsPage = (): React.ReactElement => {
 
   const blogsQuery = useQuery({
     queryKey: QUERY_KEYS.blogs,
-    queryFn: ({ signal }) => blogsApi.fetchBlogs(signal),
+    queryFn: async ({ signal }) => {
+      const response = await blogsApi.fetchBlogs(signal)
+      return response.data // Return the array instead of the full object
+    }
   })
 
   const categoriesQuery = useQuery({
     queryKey: QUERY_KEYS.categories,
-    queryFn: ({ signal }) => categoriesApi.fetchCategories(signal),
+    queryFn: async ({ signal }) => {
+      const response: CategoriesResponse = await categoriesApi.fetchCategories(signal)
+      return response.data // Return the array instead of the full object
+    }
   })
-
-  const invalidateBlogs = useCallback(
-    async () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.blogs }),
-    [queryClient]
-  )
 
   const createMutation = useMutation({
     mutationFn: (data: BlogPayload) => blogsApi.createBlog(data),
     onSuccess: async () => {
-      await invalidateBlogs()
+      await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.blogs })
       setForm(initialForm)
       setError("")
     },
@@ -49,7 +51,7 @@ export const BlogsPage = (): React.ReactElement => {
     mutationFn: ({ id, payload }: { id: number; payload: BlogPayload }) =>
       blogsApi.updateBlog(id, payload),
     onSuccess: async () => {
-      await invalidateBlogs()
+      await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.blogs })
       setForm(initialForm)
       setEditingId(null)
       setError("")
@@ -60,15 +62,16 @@ export const BlogsPage = (): React.ReactElement => {
   const deleteMutation = useMutation({
     mutationFn: (id: number) => blogsApi.deleteBlog(id),
     onSuccess: async () => {
-      await invalidateBlogs()
+      await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.blogs })
       setError("")
     },
     onError: (e: Error) => setError(e.message),
   })
 
-  const categoryMap = useMemo(
-    () => new Map((categoriesQuery.data ?? []).map((category: Category) => [category.id, category.name])),
-    [categoriesQuery.data]
+  const categoryMap = new Map(
+    Array.isArray(categoriesQuery.data)
+      ? categoriesQuery.data.map((category: Category) => [category.id, category.name])
+      : []
   )
 
   const handleSubmit = (event: React.SyntheticEvent<HTMLFormElement>) => {
@@ -134,7 +137,7 @@ export const BlogsPage = (): React.ReactElement => {
             onChange={(e) => setForm((p) => ({ ...p, category_id: e.target.value }))}
           >
             <option value="">Select category</option>
-            {(categoriesQuery.data ?? []).map((category) => (
+            {Array.isArray(categoriesQuery.data) && categoriesQuery.data.map((category) => (
               <option key={category.id} value={category.id}>
                 {category.name}
               </option>
@@ -151,32 +154,43 @@ export const BlogsPage = (): React.ReactElement => {
 
       {error && <ErrorAlert message={error} />}
 
-      <Table headers={["ID", "Title", "Author", "Category", "Content", "Actions"]}>
-        {(blogsQuery.data ?? []).map((blog) => (
-          <tr key={blog.id} className="border-b border-slate-200 hover:bg-slate-50">
-            <td className="py-3 px-4 text-slate-800">{blog.id}</td>
-            <td className="py-3 px-4 text-slate-800 font-medium">{blog.title}</td>
-            <td className="py-3 px-4 text-slate-600">{blog.author}</td>
-            <td className="py-3 px-4 text-slate-600">
-              {blog.category?.name ?? categoryMap.get(blog.category_id) ?? "-"}
-            </td>
-            <td className="py-3 px-4 text-slate-600 truncate max-w-xs">{blog.content}</td>
-            <td className="py-3 px-4 flex gap-2">
-              <Button onClick={() => handleEdit(blog)}>Edit</Button>
-              <Button variant="danger" onClick={() => deleteMutation.mutate(blog.id)}>
-                Delete
-              </Button>
-            </td>
-          </tr>
-        ))}
-        {!blogsQuery.isLoading && (blogsQuery.data ?? []).length === 0 && (
-          <tr>
-            <td colSpan={6} className="text-center text-slate-500 py-8">
-              No blogs found.
-            </td>
-          </tr>
-        )}
-      </Table>
+      {blogsQuery.error && (
+        <ErrorAlert message={`Failed to load blogs: ${blogsQuery.error instanceof Error ? blogsQuery.error.message : "Unknown error"}`} />
+      )}
+
+      {blogsQuery.isLoading ? (
+        <div className="flex justify-center items-center py-12">
+          <div className="text-slate-600">Loading blogs...</div>
+        </div>
+      ) : (
+        <Table headers={["ID", "Title", "Author", "Category", "Content", "Actions"]}>
+          {Array.isArray(blogsQuery.data) && blogsQuery.data.length > 0 ? (
+            blogsQuery.data.map((blog) => (
+              <tr key={blog.id} className="border-b border-slate-200 hover:bg-slate-50">
+                <td className="py-3 px-4 text-slate-800">{blog.id}</td>
+                <td className="py-3 px-4 text-slate-800 font-medium">{blog.title}</td>
+                <td className="py-3 px-4 text-slate-600">{blog.author}</td>
+                <td className="py-3 px-4 text-slate-600">
+                  {blog.category?.name ?? categoryMap.get(blog.category_id) ?? "-"}
+                </td>
+                <td className="py-3 px-4 text-slate-600 truncate max-w-xs">{blog.content}</td>
+                <td className="py-3 px-4 flex gap-2">
+                  <Button onClick={() => handleEdit(blog)}>Edit</Button>
+                  <Button variant="danger" onClick={() => deleteMutation.mutate(blog.id)}>
+                    Delete
+                  </Button>
+                </td>
+              </tr>
+            ))
+          ) : (
+            <tr>
+              <td colSpan={6} className="text-center text-slate-500 py-8">
+                No blogs found.
+              </td>
+            </tr>
+          )}
+        </Table>
+      )}
     </PageContainer>
   )
 }

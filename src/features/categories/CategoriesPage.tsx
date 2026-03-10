@@ -15,7 +15,7 @@ export const CategoriesPage = (): React.ReactElement => {
 
   const categoriesQuery = useQuery({
     queryKey: QUERY_KEYS.categories,
-    queryFn: ({ signal }) => categoriesApi.fetchCategories(signal),
+    queryFn: async ({ signal }) => await categoriesApi.fetchCategories(signal)
   })
 
   const invalidateCategories = async () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.categories })
@@ -98,28 +98,42 @@ export const CategoriesPage = (): React.ReactElement => {
 
       {error && <ErrorAlert message={error} />}
 
-      <Table headers={["ID", "Name", "Description", "Actions"]}>
-        {(categoriesQuery.data ?? []).map((category) => (
-          <tr key={category.id} className="border-b border-slate-200 hover:bg-slate-50">
-            <td className="py-3 px-4 text-slate-800">{category.id}</td>
-            <td className="py-3 px-4 text-slate-800 font-medium">{category.name}</td>
-            <td className="py-3 px-4 text-slate-600">{category.description}</td>
-            <td className="py-3 px-4 flex gap-2">
-              <Button onClick={() => handleEdit(category)}>Edit</Button>
-              <Button variant="danger" onClick={() => deleteMutation.mutate(category.id)}>
-                Delete
-              </Button>
-            </td>
-          </tr>
-        ))}
-        {!categoriesQuery.isLoading && (categoriesQuery.data ?? []).length === 0 && (
-          <tr>
-            <td colSpan={4} className="text-center text-slate-500 py-8">
-              No categories found.
-            </td>
-          </tr>
-        )}
-      </Table>
+      {categoriesQuery.error && (
+        <ErrorAlert message={`Failed to load categories`} />
+      )}
+
+      {categoriesQuery.isLoading ? (
+        <div className="flex justify-center items-center py-12">
+          <div className="text-slate-600">Loading categories...</div>
+        </div>
+      ) : (
+        <Table headers={["ID", "Name", "Description", "Created At", "Actions"]}>
+          {Array.isArray(categoriesQuery.data) && categoriesQuery.data.length > 0 ? (
+            categoriesQuery.data.map((category) => (
+              <tr key={category.id} className="border-b border-slate-200 hover:bg-slate-50">
+                <td className="py-3 px-4 text-slate-800">{category.id}</td>
+                <td className="py-3 px-4 text-slate-800 font-medium">{category.name}</td>
+                <td className="py-3 px-4 text-slate-600">{category.description}</td>
+                <td className="py-3 px-4 text-slate-600">
+                  {new Date(category.created_at).toLocaleDateString()}
+                </td>
+                <td className="py-3 px-4 flex gap-2">
+                  <Button onClick={() => handleEdit(category)}>Edit</Button>
+                  <Button variant="danger" onClick={() => deleteMutation.mutate(category.id)}>
+                    Delete
+                  </Button>
+                </td>
+              </tr>
+            ))
+          ) : (
+            <tr>
+              <td colSpan={5} className="text-center text-slate-500 py-8">
+                No categories found. Create one using the form above.
+              </td>
+            </tr>
+          )}
+        </Table>
+      )}
     </PageContainer>
   )
 }
